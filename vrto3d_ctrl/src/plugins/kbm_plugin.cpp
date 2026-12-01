@@ -385,6 +385,7 @@ public:
         s.push_back(SKey("height_down", "Stand lower", "Key_PageDown"));
         s.push_back(SKey("aim_toggle", "Toggle right-hand aiming", ""));
         s.push_back(SKey("recenter", "Recenter view and hands", "Key_End"));
+        s.push_back(SKey("system", "System button (SteamVR dashboard)", "Key_Z"));
 
         json gestures{{"key", "gestures"}, {"type", "table"}, {"label", "Gestures (hold key)"},
                       {"help", "Hold the key to move a hand to a spot around your body. "
@@ -466,6 +467,7 @@ public:
         down_key_.Set(settings_.String("height_down"));
         aim_toggle_key_.Set(settings_.String("aim_toggle"));
         recenter_key_.Set(settings_.String("recenter"));
+        system_key_.Set(settings_.String("system"));
 
         gestures_.clear();
         const auto g = settings_.Json("gestures");
@@ -505,6 +507,7 @@ public:
         down_key_.Update(active);
         aim_toggle_key_.Update(active);
         recenter_key_.Update(active);
+        system_key_.Update(active);
         for (auto& g : gestures_) g.key.Update(active);
 
         if (recenter_key_.Pressed()) {
@@ -570,6 +573,8 @@ public:
                 o.thumbstick[1] /= m;
             }
         }
+        // On the left hand: Oculus Touch only has a System button there.
+        if (system_key_.down) out[VRTO3D_HAND_LEFT].buttons |= VRTO3D_BTN_SYSTEM;
 
         // Poses.
         if (!head || !head->valid) return;
@@ -622,7 +627,7 @@ private:
     bool motion_sticky_ = false;
 
     Key hand_keys_[2][kHandKeys];
-    Key motion_key_, crouch_key_, up_key_, down_key_, aim_toggle_key_, recenter_key_;
+    Key motion_key_, crouch_key_, up_key_, down_key_, aim_toggle_key_, recenter_key_, system_key_;
     std::vector<Gesture> gestures_;
 
     double yaw_ = 0, pitch_ = 0, height_cm_ = 0;

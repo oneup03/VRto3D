@@ -154,6 +154,36 @@ static void SaveMenuVisible(const std::filesystem::path& path, bool visible)
     if (!f) LOG() << "Could not save OSD menu state to " << path.u8string().c_str();
 }
 
+// True when vrto3d_ctrl's global controllers.json selects Oculus Touch and the
+// add-on isn't disabled: games such as Fallout 4 VR take their controller scheme
+// from the HMD's tracking system name. Fixed at startup from the global file like
+// vrto3d_ctrl's own type; "enabled" is ignored because a per-game file or the OSD
+// can turn the hands on later. Never throws: an unreadable file counts as "no".
+static bool ControllersEmulateOculusTouch()
+{
+#ifndef _WIN32
+    return false;
+#else
+    vr::EVRSettingsError err = vr::VRSettingsError_None;
+    const bool addon_enabled = vr::VRSettings()->GetBool("driver_vrto3d_ctrl", "enable", &err);
+    if (err == vr::VRSettingsError_None && !addon_enabled) return false;
+    try {
+        const std::string steam = GetSteamInstallPath();
+        if (steam.empty()) return false;
+        // Narrow path like JsonManager's: on Windows the Steam path is in the ANSI code page.
+        std::ifstream f(steam + "/config/vrto3d/controllers.json");
+        if (!f) return false;
+        // Comments allowed, matching how vrto3d_ctrl parses the same file.
+        const nlohmann::json j = nlohmann::json::parse(f, nullptr, false, true);
+        if (!j.is_object()) return false;
+        const auto type = j.find("emulated_type");
+        return type != j.end() && type->is_string() && type->get<std::string>() == "oculus_touch";
+    } catch (const std::exception&) {
+        return false;
+    }
+#endif
+}
+
 constexpr float kMinDeltaTimeSeconds = 1e-5f;
 constexpr float kSmallAngleEpsilon = 1e-5f;
 
@@ -266,6 +296,10 @@ vr::EVRInitError MockControllerDeviceDriver::Activate( uint32_t unObjectId )
     vrp->SetStringProperty( container, vr::Prop_ManufacturerName_String, "VRto3D");
     vrp->SetStringProperty( container, vr::Prop_TrackingFirmwareVersion_String, "1.0");
     vrp->SetStringProperty( container, vr::Prop_HardwareRevision_String, "1.0");
+    if (ControllersEmulateOculusTouch()) {
+        vrp->SetStringProperty( container, vr::Prop_TrackingSystemName_String, "oculus");
+        LOG() << "Emulated controllers are Oculus Touch: reporting HMD tracking system as oculus";
+    }
 
     // Query the target output monitor (resolved by display_index) for
     // display frequency + approximate vsync-to-photons latency, then write

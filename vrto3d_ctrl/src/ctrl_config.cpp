@@ -62,12 +62,22 @@ void OffsetFromJson(const json& j, const char* key, HandOffset& o)
 
 EmulatedType EmulatedTypeFromString(const std::string& s)
 {
-    return s == "vive_controller" ? EmulatedType::ViveController : EmulatedType::Knuckles;
+    if (s == "vive_controller") return EmulatedType::ViveController;
+#ifdef _WIN32
+    // Quest 3 emulation is supported on Windows only; elsewhere it falls back
+    // to knuckles (and FromJson normalises the string).
+    if (s == "oculus_touch") return EmulatedType::OculusTouch;
+#endif
+    return EmulatedType::Knuckles;
 }
 
 const char* EmulatedTypeToString(EmulatedType t)
 {
-    return t == EmulatedType::ViveController ? "vive_controller" : "knuckles";
+    switch (t) {
+    case EmulatedType::ViveController: return "vive_controller";
+    case EmulatedType::OculusTouch:    return "oculus_touch";
+    default:                           return "knuckles";
+    }
 }
 
 json ToJson(const CtrlConfig& c)

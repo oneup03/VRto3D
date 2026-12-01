@@ -396,6 +396,11 @@ void CtrlDeviceProvider::InputThread()
             last_poll = now;
             MergedHand merged[2];
             if (cfg.enabled) host_->Poll(dt, head, merged);
+            if (type_ == EmulatedType::OculusTouch) {
+                // Touch only has a System button on the left controller.
+                merged[0].s.buttons |= merged[1].s.buttons & VRTO3D_BTN_SYSTEM;
+                merged[0].s.touches |= merged[1].s.touches & VRTO3D_BTN_SYSTEM;
+            }
             HeadFrame frame;
             frame.valid = head.valid != 0;
             frame.pos = {head.position[0], head.position[1], head.position[2]};

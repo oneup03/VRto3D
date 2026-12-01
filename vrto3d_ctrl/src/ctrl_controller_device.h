@@ -36,9 +36,10 @@ struct HeadFrame {
 };
 
 // One emulated hand controller. Impersonates a Valve Index controller
-// ("knuckles") or an HTC Vive wand by pointing at the input profile and
-// render models that ship with every SteamVR install, so games pick up their
-// existing bindings for that controller.
+// ("knuckles"), an HTC Vive wand or a Meta Quest 3 Touch Plus controller by
+// pointing at the input profile and render models that ship with every
+// SteamVR install, so games pick up their existing bindings for that
+// controller.
 class CtrlControllerDevice : public vr::ITrackedDeviceServerDriver {
 public:
     CtrlControllerDevice(int hand, EmulatedType type, std::string serial);
@@ -75,7 +76,9 @@ public:
 private:
     struct Handles {
         vr::VRInputComponentHandle_t system_click, system_touch;
+        // Oculus Touch: a/b are X/Y on the left hand.
         vr::VRInputComponentHandle_t a_click, a_touch, b_click, b_touch;
+        vr::VRInputComponentHandle_t thumbrest_touch;
         vr::VRInputComponentHandle_t trigger_value, trigger_click, trigger_touch;
         vr::VRInputComponentHandle_t grip_value, grip_force, grip_touch, grip_click;
         vr::VRInputComponentHandle_t thumb_x, thumb_y, thumb_click, thumb_touch;

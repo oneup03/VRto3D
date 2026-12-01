@@ -414,12 +414,22 @@ void ControllersTab::Draw(OsdInput& input, const Hints& hints)
     }
 
     {
+#ifdef _WIN32
+        static const char* kTypes[] = {"knuckles", "vive_controller", "oculus_touch"};
+        static const char* kLabels[] = {"Valve Index (knuckles)", "HTC Vive wand", "Meta Quest 3 (Touch Plus)"};
+#else
+        // Quest 3 emulation is supported on Windows only.
         static const char* kTypes[] = {"knuckles", "vive_controller"};
         static const char* kLabels[] = {"Valve Index (knuckles)", "HTC Vive wand"};
+#endif
+        constexpr int kTypeCount = IM_ARRAYSIZE(kTypes);
         const std::string cur = Str(cfg, "emulated_type", "knuckles");
-        int sel = cur == "vive_controller" ? 1 : 0;
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
-        if (ImGui::Combo("Emulated controller", &sel, kLabels, 2)) {
+        int sel = 0;
+        for (int i = 0; i < kTypeCount; ++i) {
+            if (cur == kTypes[i]) sel = i;
+        }
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+        if (ImGui::Combo("Emulated controller", &sel, kLabels, kTypeCount)) {
             cfg["emulated_type"] = kTypes[sel];
             dirty = true;
         }
@@ -478,12 +488,20 @@ void ControllersTab::Draw(OsdInput& input, const Hints& hints)
             if (Vec3Editor((std::string(names[h]) + " rotation (pitch, yaw, roll)").c_str(), o["rot"], 0.5f, -180.0f, 180.0f, "%.1f")) dirty = true;
             ImGui::PopID();
         }
+        // Touch controllers have no trigger / grip click switch, so SteamVR
+        // applies its own threshold and this setting does nothing.
+        const bool no_click = running_type == "oculus_touch";
         float th = (float)Num(cfg.value("click_threshold", json(0.5)), 0.5);
+        ImGui::BeginDisabled(no_click);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
         if (ImGui::SliderFloat("Trigger / grip click point", &th, 0.1f, 0.9f, "%.2f")) {
             cfg["click_threshold"] = th;
             dirty = true;
         }
+        ImGui::EndDisabled();
+        if (no_click && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("Index and Vive only. Quest 3 controllers have no trigger or grip\n"
+                              "click switch, so SteamVR applies its own threshold.");
         bool dv = cfg.value("derive_velocity", false);
         if (ImGui::Checkbox("Derive hand velocity (throwing)", &dv)) {
             cfg["derive_velocity"] = dv;

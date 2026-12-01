@@ -36,7 +36,7 @@
 
 namespace vrto3d::ctrl {
 
-enum class EmulatedType { Knuckles, ViveController };
+enum class EmulatedType { Knuckles, ViveController, OculusTouch };
 
 EmulatedType EmulatedTypeFromString(const std::string& s);
 const char*  EmulatedTypeToString(EmulatedType t);

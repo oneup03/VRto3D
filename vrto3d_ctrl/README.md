@@ -1,6 +1,6 @@
 # VRto3D emulated controllers (`vrto3d_ctrl`)
 
-`vrto3d_ctrl` is a second SteamVR driver that ships with VRto3D. It adds a left and a right hand controller that impersonate a **Valve Index controller** ("knuckles") or an **HTC Vive wand**. Input comes from plugins: keyboard + mouse, an XInput gamepad, a UDP feed from another app, or a DLL you write.
+`vrto3d_ctrl` is a second SteamVR driver that ships with VRto3D. It adds a left and a right hand controller that impersonate a **Valve Index controller** ("knuckles"), an **HTC Vive wand** or a **Meta Quest 3 Touch Plus controller** (`oculus_touch`, Windows only). Input comes from plugins: keyboard + mouse, an XInput gamepad, a UDP feed from another app, or a DLL you write.
 
 It is separate from `driver_vrto3d` on purpose. It never touches the HMD or VRto3D's settings. It can be disabled in SteamVR's *Manage Add-ons* without affecting VRto3D.
 
@@ -80,7 +80,7 @@ Contract:
 
 - SteamVR raw tracking space, in metres: `+X` right, `+Y` up, `-Z` forward. Quaternions are `(w, x, y, z)`.
 - The HMD pose arrives in every `poll` (`head`), so head-relative placement is just `head.position + rotate(head.rotation, offset)`.
-- **Poses are aim poses.** `-Z` is where the controller points, the way a laser or gun barrel would, and `+Y` is the back of the hand. The driver converts that to the raw pose of the emulated model, so the game's pointer lands where you aimed. You never need the Index or Vive render-model offsets.
+- **Poses are aim poses.** `-Z` is where the controller points, the way a laser or gun barrel would, and `+Y` is the back of the hand. The driver converts that to the raw pose of the emulated model, so the game's pointer lands where you aimed. You never need the Index, Vive or Quest render-model offsets.
 - **Say what the hand is attached to.** If you place a hand relative to the head (in front of the face, at the hip, from a head-relative tracker), set `pose_anchor` to `VRTO3D_ANCHOR_HEAD`, or to `VRTO3D_ANCHOR_HEADING` if it follows only the head's yaw. VRto3D hands the controller driver every HMD pose the moment it publishes it, and the driver re-places anchored hands in that same instant. Without this, a head-relative hand trails the view by a few milliseconds and shakes whenever the head turns. Leave it at `VRTO3D_ANCHOR_WORLD` (0) for independently tracked hands.
 - Velocities are optional. Set `VRTO3D_CAP_VELOCITY` only if you fill them; otherwise they are left at zero, or estimated if the user turns on `Derive hand velocity`.
 
