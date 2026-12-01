@@ -39,6 +39,8 @@ TipTransform TipFor(EmulatedType type, int hand)
 {
     if (type == EmulatedType::ViveController)
         return {{0.0, -0.01, -0.007}, {1.282, 0.0, 0.0}};
+    if (type == EmulatedType::OculusTouch)  // oculus_quest_plus_controller_*
+        return {{hand == 0 ? 0.016694 : -0.016694, -0.02522, 0.024687}, {-37.4, 0.0, 0.0}};
     if (hand == 0)
         return {{0.006, -0.015, 0.02}, {-40.0, -5.0, 0.0}};
     return {{-0.006, -0.015, 0.02}, {-40.0, 5.0, 0.0}};
@@ -55,7 +57,7 @@ Quat TipRotation(const TipTransform& t)
 enum BoolSlot {
     kSysClick, kSysTouch, kAClick, kATouch, kBClick, kBTouch,
     kTrigClick, kTrigTouch, kGripTouch, kGripClick,
-    kThumbClick, kThumbTouch, kPadClick, kPadTouch, kMenuClick,
+    kThumbClick, kThumbTouch, kPadClick, kPadTouch, kMenuClick, kThumbrestTouch,
 };
 enum FloatSlot {
     kTrigValue, kGripValue, kGripForce, kThumbX, kThumbY,
@@ -125,6 +127,32 @@ void CtrlControllerDevice::SetProperties(vr::PropertyContainerHandle_t c)
     }
 
     const std::string side = left ? "left" : "right";
+    if (type_ == EmulatedType::OculusTouch) {
+        // Quest 3 Touch Plus as SteamVR's own Oculus driver presents it. The
+        // tracking system is "oculus" because some games pick Oculus-specific
+        // hand models and offsets from it. SteamVR ships no Quest controller
+        // icons, so the Rift S set stands in.
+        p->SetStringProperty(c, vr::Prop_TrackingSystemName_String, "oculus");
+        p->SetStringProperty(c, vr::Prop_ModelNumber_String,
+                             left ? "Meta Quest 3 (Left Controller)" : "Meta Quest 3 (Right Controller)");
+        p->SetStringProperty(c, vr::Prop_ManufacturerName_String, "Oculus");
+        p->SetStringProperty(c, vr::Prop_ControllerType_String, "oculus_touch");
+        p->SetStringProperty(c, vr::Prop_InputProfilePath_String, "{oculus}/input/touch_profile.json");
+        p->SetStringProperty(c, vr::Prop_RenderModelName_String,
+                             ("oculus_quest_plus_controller_" + side).c_str());
+        p->SetStringProperty(c, vr::Prop_RegisteredDeviceType_String, ("oculus/" + serial_).c_str());
+        const std::string icon = "{oculus}/icons/rifts_" + side + "_controller_";
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceOff_String, (icon + "off.png").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceSearching_String, (icon + "searching.gif").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceSearchingAlert_String, (icon + "searching_alert.gif").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceReady_String, (icon + "ready.png").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceReadyAlert_String, (icon + "ready_alert.png").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceNotReady_String, (icon + "error.png").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceStandby_String, (icon + "off.png").c_str());
+        p->SetStringProperty(c, vr::Prop_NamedIconPathDeviceAlertLow_String, (icon + "ready_low.png").c_str());
+        return;
+    }
+
     p->SetStringProperty(c, vr::Prop_ModelNumber_String, left ? "Knuckles Left" : "Knuckles Right");
     p->SetStringProperty(c, vr::Prop_ManufacturerName_String, "Valve");
     p->SetStringProperty(c, vr::Prop_ControllerType_String, "knuckles");
@@ -168,6 +196,25 @@ void CtrlControllerDevice::CreateComponents(vr::PropertyContainerHandle_t c)
         two("/input/trackpad/y", h_.pad_y);
         b("/input/trackpad/click", h_.pad_click);
         b("/input/trackpad/touch", h_.pad_touch);
+    } else if (type_ == EmulatedType::OculusTouch) {
+        // touch_profile.json: X/Y on the left hand, A/B on the right; the
+        // stick is "joystick"; trigger and grip have value + touch only.
+        const bool left = hand_ == 0;
+        b("/input/system/click", h_.system_click);
+        b("/input/system/touch", h_.system_touch);
+        b(left ? "/input/x/click" : "/input/a/click", h_.a_click);
+        b(left ? "/input/x/touch" : "/input/a/touch", h_.a_touch);
+        b(left ? "/input/y/click" : "/input/b/click", h_.b_click);
+        b(left ? "/input/y/touch" : "/input/b/touch", h_.b_touch);
+        one("/input/trigger/value", h_.trigger_value);
+        b("/input/trigger/touch", h_.trigger_touch);
+        one("/input/grip/value", h_.grip_value);
+        b("/input/grip/touch", h_.grip_touch);
+        two("/input/joystick/x", h_.thumb_x);
+        two("/input/joystick/y", h_.thumb_y);
+        b("/input/joystick/click", h_.thumb_click);
+        b("/input/joystick/touch", h_.thumb_touch);
+        b("/input/thumbrest/touch", h_.thumbrest_touch);
     } else {
         b("/input/system/click", h_.system_click);
         b("/input/system/touch", h_.system_touch);
@@ -293,6 +340,39 @@ void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, boo
         Bool(h_.pad_touch, pad_click || pad_moved || thumb_moved ||
                                (tch & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK)) != 0,
              last_.b[kPadTouch], force);
+        return;
+    }
+
+    if (type_ == EmulatedType::OculusTouch) {
+        // Touch has no trackpad: a trackpad source drives the joystick while
+        // the stick is idle. A is X and B (or MENU) is Y on the left hand.
+        const bool use_pad = !thumb_moved && pad_moved;
+        const float jx = use_pad ? px : tx, jy = use_pad ? py : ty;
+        const uint32_t stick_bits = VRTO3D_BTN_THUMBSTICK | VRTO3D_BTN_TRACKPAD;
+        const bool stick_click = (btn & stick_bits) != 0;
+        const bool stick_touch = stick_click || thumb_moved || pad_moved || (tch & stick_bits) != 0;
+        const bool sys_touch = (tch & VRTO3D_BTN_SYSTEM) != 0;
+        const bool a_touch = (tch & VRTO3D_BTN_A) != 0;
+        const bool b_touch = (tch & (VRTO3D_BTN_B | VRTO3D_BTN_MENU)) != 0;
+        Bool(h_.system_click, (btn & VRTO3D_BTN_SYSTEM) != 0, last_.b[kSysClick], force);
+        Bool(h_.system_touch, sys_touch, last_.b[kSysTouch], force);
+        Bool(h_.a_click, (btn & VRTO3D_BTN_A) != 0, last_.b[kAClick], force);
+        Bool(h_.a_touch, a_touch, last_.b[kATouch], force);
+        Bool(h_.b_click, (btn & (VRTO3D_BTN_B | VRTO3D_BTN_MENU)) != 0, last_.b[kBClick], force);
+        Bool(h_.b_touch, b_touch, last_.b[kBTouch], force);
+        Scalar(h_.trigger_value, trigger, last_.f[kTrigValue], force);
+        Bool(h_.trigger_touch, trigger_click || trigger > 0.02f || (tch & VRTO3D_BTN_TRIGGER) != 0,
+             last_.b[kTrigTouch], force);
+        Scalar(h_.grip_value, grip, last_.f[kGripValue], force);
+        Bool(h_.grip_touch, grip > 0.02f || (tch & VRTO3D_BTN_GRIP) != 0, last_.b[kGripTouch], force);
+        Scalar(h_.thumb_x, jx, last_.f[kThumbX], force);
+        Scalar(h_.thumb_y, jy, last_.f[kThumbY], force);
+        Bool(h_.thumb_click, stick_click, last_.b[kThumbClick], force);
+        Bool(h_.thumb_touch, stick_touch, last_.b[kThumbTouch], force);
+        // No plugin reports a thumbrest. A thumb that touches nothing else rests
+        // there, as on real hardware; otherwise touch-posed hands show a raised thumb.
+        Bool(h_.thumbrest_touch, !(stick_touch || sys_touch || a_touch || b_touch),
+             last_.b[kThumbrestTouch], force);
         return;
     }
 

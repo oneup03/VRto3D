@@ -23,6 +23,7 @@
 //                                                    (or aims the right hand)
 //   X / Y            left A / B         A / B        right A / B
 //   LS / RS click    thumbstick click   D-pad        left trackpad
+//   Back             System (SteamVR dashboard, left hand; can be turned off)
 //
 // Hands hang in front of the body and follow the head's heading, so a
 // gamepad alone is enough for pointer-style VR games.
@@ -69,6 +70,8 @@ public:
                           "tilts the right hand so you can point without moving the head."));
         s.push_back(SFloat("aim_range", "Aim range (deg)", 45.0, 5.0, 90.0));
         s.push_back(SBool("dpad_trackpad", "D-pad as left trackpad", true));
+        s.push_back(SBool("back_system", "Back opens the SteamVR dashboard", true,
+                          "Back presses the System button. Turn off if a VRto3D hotkey uses Back."));
         s.push_back(SBool("provide_pose", "Place hands in front of the body", true,
                           "Turn off when another plugin (e.g. remote) supplies the poses "
                           "and the gamepad should only add buttons."));
@@ -103,6 +106,7 @@ public:
         aim_stick_ = settings_.String("right_stick") == "aim_right_hand";
         aim_range_ = settings_.Float("aim_range", 45.0);
         dpad_trackpad_ = settings_.Bool("dpad_trackpad", true);
+        back_system_ = settings_.Bool("back_system", true);
         provide_pose_ = settings_.Bool("provide_pose", true);
         rumble_ = settings_.Bool("rumble", true);
         rumble_strength_ = (float)settings_.Float("rumble_strength", 1.0);
@@ -146,6 +150,8 @@ public:
         if (pad.buttons & kY) L.buttons |= VRTO3D_BTN_B;
         if (pad.buttons & kLS) L.buttons |= VRTO3D_BTN_THUMBSTICK;
         if (pad.buttons & kRS) R.buttons |= VRTO3D_BTN_THUMBSTICK;
+        // Back opens the SteamVR dashboard; Oculus Touch only has System on the left.
+        if (back_system_ && (pad.buttons & kBack)) L.buttons |= VRTO3D_BTN_SYSTEM;
 
         stick(pad.lx, pad.ly, L.thumbstick);
         float rs[2];
@@ -202,7 +208,7 @@ private:
                               kRB = XINPUT_GAMEPAD_RIGHT_SHOULDER, kLS = XINPUT_GAMEPAD_LEFT_THUMB,
                               kRS = XINPUT_GAMEPAD_RIGHT_THUMB, kUp = XINPUT_GAMEPAD_DPAD_UP,
                               kDown = XINPUT_GAMEPAD_DPAD_DOWN, kLeft = XINPUT_GAMEPAD_DPAD_LEFT,
-                              kRight = XINPUT_GAMEPAD_DPAD_RIGHT;
+                              kRight = XINPUT_GAMEPAD_DPAD_RIGHT, kBack = XINPUT_GAMEPAD_BACK;
 
     PadState ReadPad()
     {
@@ -264,6 +270,7 @@ private:
     bool aim_stick_ = false;
     double aim_range_ = 45.0;
     bool dpad_trackpad_ = true;
+    bool back_system_ = true;
     bool provide_pose_ = true;
     bool rumble_ = true;
     float rumble_strength_ = 1.0f;
