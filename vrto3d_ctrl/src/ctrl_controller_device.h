@@ -119,6 +119,7 @@ private:
     Quat       rel_rot_;
     uint32_t   tracking_ = VRTO3D_TRACKING_OK;
     bool       derive_velocity_ = false;
+    bool       same_raw_pose_ = false;      // one pitch-only tip for every type (SharedTip)
     bool       have_plugin_velocity_ = false;
     Vec3       plugin_vel_, plugin_ang_vel_;
     double     pose_time_offset_ = 0.0;     // world-anchored poses only

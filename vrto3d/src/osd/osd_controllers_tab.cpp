@@ -492,6 +492,16 @@ void ControllersTab::Draw(OsdInput& input, const Hints& hints)
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Estimates velocity from hand motion so thrown objects fly.\n"
                               "Can add a little jitter to the hands.");
+        bool srp = cfg.value("same_raw_pose", false);
+        if (ImGui::Checkbox("Same raw pose for every controller type", &srp)) {
+            cfg["same_raw_pose"] = srp;
+            dirty = true;
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("For games that aim from the raw controller pose (Fallout 4 VR):\n"
+                              "every type gets the same pitch-only grip angle, so one set of\n"
+                              "offsets fits them all. The SteamVR laser no longer matches the\n"
+                              "aim: a few degrees on Index / Touch, about 40 on the Vive wand.");
         bool lh = cfg.value("log_haptics", false);
         if (ImGui::Checkbox("Log haptic events", &lh)) {
             cfg["log_haptics"] = lh;

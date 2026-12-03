@@ -44,6 +44,16 @@ TipTransform TipFor(EmulatedType type, int hand)
     return {{-0.006, -0.015, 0.02}, {-40.0, 5.0, 0.0}};
 }
 
+/**
+ * Shared tip for same_raw_pose: the knuckles pitch and drop without its
+ * per-hand yaw and sideways shift. Games that aim from the raw pose undo only
+ * a pitch, so any yaw left in the tip would skew their forward direction.
+ */
+TipTransform SharedTip()
+{
+    return {{0.0, -0.015, 0.02}, {-40.0, 0.0, 0.0}};
+}
+
 Quat TipRotation(const TipTransform& t)
 {
     return Normalize(RotX(DegToRad(t.rot_xyz_deg[0])) *
@@ -365,8 +375,11 @@ HeadFrame CtrlControllerDevice::AnchorFrame(const HeadFrame& head) const
 
 void CtrlControllerDevice::PublishAimLocked(const Vec3& aim_pos, const Quat& aim_rot, double now)
 {
-    // Aim -> raw: undo the render model's tip transform.
-    const TipTransform tip = TipFor(type_, hand_);
+    // Aim -> raw: undo the render model's tip transform. Legacy games such as
+    // Fallout 4 VR aim from the raw pose with one grip angle for every
+    // controller, so same_raw_pose places all types with one pitch-only tip
+    // and one tuned offset fits them all (the SteamVR laser is then off).
+    const TipTransform tip = same_raw_pose_ ? SharedTip() : TipFor(type_, hand_);
     const Quat raw_rot = Normalize(aim_rot * Conjugate(TipRotation(tip)));
     const Vec3 raw_pos = aim_pos - Rotate(raw_rot, tip.origin);
 
@@ -440,6 +453,7 @@ void CtrlControllerDevice::Update(const MergedHand& m, const CtrlConfig& cfg, bo
         std::lock_guard<std::mutex> lock(state_mutex_);
         if (!head_hook && head.valid) head_ = head;
         derive_velocity_ = cfg.derive_velocity;
+        same_raw_pose_ = cfg.same_raw_pose;
 
         if (!enabled || !m.tracked) {
             connected_ = false;

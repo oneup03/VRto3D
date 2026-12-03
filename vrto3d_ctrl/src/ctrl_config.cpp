@@ -79,6 +79,7 @@ json ToJson(const CtrlConfig& c)
     j["right_offset"] = OffsetToJson(c.offset[1]);
     j["click_threshold"] = c.click_threshold;
     j["derive_velocity"] = c.derive_velocity;
+    j["same_raw_pose"] = c.same_raw_pose;
     j["serial_prefix"] = c.serial_prefix;
     j["log_haptics"] = c.log_haptics;
     j["plugin_priority"] = c.plugin_priority;
@@ -96,6 +97,7 @@ CtrlConfig FromJson(const json& j)
     OffsetFromJson(j, "right_offset", c.offset[1]);
     Read(j, "click_threshold", c.click_threshold);
     Read(j, "derive_velocity", c.derive_velocity);
+    Read(j, "same_raw_pose", c.same_raw_pose);
     Read(j, "serial_prefix", c.serial_prefix);
     Read(j, "log_haptics", c.log_haptics);
     Read(j, "plugin_priority", c.plugin_priority);

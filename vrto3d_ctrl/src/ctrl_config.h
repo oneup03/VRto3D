@@ -52,6 +52,7 @@ struct CtrlConfig {
     std::array<HandOffset, 2> offset{};           // [0] left, [1] right
     float click_threshold = 0.5f;                 // analog -> click point
     bool derive_velocity = false;                 // finite-difference poses
+    bool same_raw_pose = false;                   // one pitch-only tip for every type
     std::string serial_prefix = "LHR-VRTO3D";     // + "L" / "R"
     bool log_haptics = false;
     std::vector<std::string> plugin_priority{"remote", "kbm", "xinput"};
