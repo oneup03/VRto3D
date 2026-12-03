@@ -17,6 +17,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 
@@ -132,6 +133,10 @@ private:
     double last_disconnected_publish_ = 0.0;
     bool   trigger_click_latched_ = false;
     bool   grip_click_latched_ = false;
+    // Vive pad click shaping: touch before and after a click, see PublishInputs.
+    bool   pad_raw_click_prev_ = false;
+    std::chrono::steady_clock::time_point pad_click_from_{};
+    std::chrono::steady_clock::time_point pad_touch_linger_until_{};
 
     struct Last {
         bool b[32] = {};

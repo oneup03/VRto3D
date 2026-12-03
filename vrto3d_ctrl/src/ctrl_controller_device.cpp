@@ -280,8 +280,29 @@ void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, boo
         // Vive wand: trackpad doubles as the thumbstick; A / trackpad bit /
         // stick click press the pad; B or MENU is the application menu.
         const bool use_stick = !pad_moved && thumb_moved;
-        const float vx = use_stick ? tx : px, vy = use_stick ? ty : py;
-        const bool pad_click = (btn & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK | VRTO3D_BTN_A)) != 0;
+        float vx = use_stick ? tx : px, vy = use_stick ? ty : py;
+        const bool raw_click = (btn & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK | VRTO3D_BTN_A)) != 0;
+        // A real thumb touches the pad before it clicks and is still on it
+        // after the click lets go, and games depend on both: Fallout 4 VR's
+        // center press (Activate / Pip-Boy) only counts a click that starts on
+        // an already-touched pad and releases while still touched. So a click
+        // from an untouched pad waits behind a short touch, and the touch
+        // outlasts the click. 30 ms is a few game frames; 10 ms is unreliable.
+        constexpr auto kPadTouchMargin = std::chrono::milliseconds(30);
+        const auto now = std::chrono::steady_clock::now();
+        if (raw_click && !pad_raw_click_prev_)
+            pad_click_from_ = last_.b[kPadTouch] ? now : now + kPadTouchMargin;
+        pad_raw_click_prev_ = raw_click;
+        const bool pad_click = raw_click && now >= pad_click_from_;
+        bool pad_touch = raw_click || pad_moved || thumb_moved ||
+                         (tch & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK)) != 0;
+        if (pad_click) {
+            pad_touch_linger_until_ = now + kPadTouchMargin;
+        } else if (!pad_touch && now < pad_touch_linger_until_) {
+            pad_touch = true;
+            vx = last_.f[kPadX];
+            vy = last_.f[kPadY];
+        }
         Bool(h_.system_click, (btn & VRTO3D_BTN_SYSTEM) != 0, last_.b[kSysClick], force);
         Bool(h_.menu_click, (btn & (VRTO3D_BTN_MENU | VRTO3D_BTN_B)) != 0, last_.b[kMenuClick], force);
         Bool(h_.grip_click, grip_click, last_.b[kGripClick], force);
@@ -290,9 +311,7 @@ void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, boo
         Scalar(h_.pad_x, vx, last_.f[kPadX], force);
         Scalar(h_.pad_y, vy, last_.f[kPadY], force);
         Bool(h_.pad_click, pad_click, last_.b[kPadClick], force);
-        Bool(h_.pad_touch, pad_click || pad_moved || thumb_moved ||
-                               (tch & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK)) != 0,
-             last_.b[kPadTouch], force);
+        Bool(h_.pad_touch, pad_touch, last_.b[kPadTouch], force);
         return;
     }
 
