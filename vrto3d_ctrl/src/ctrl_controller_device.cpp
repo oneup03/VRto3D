@@ -25,6 +25,13 @@ namespace vrto3d::ctrl {
 
 namespace {
 
+// Emulated Vive pad swipe stroke, in pad units along the push (see SwipeStroke).
+constexpr float kSwipeStart = 0.3f;    // first touch
+constexpr float kSwipeMid = 0.455f;    // jumped to after the rest: one Fallout 4 VR item
+constexpr float kSwipeEnd = 0.62f;     // slid to from mid, then held
+constexpr float kSwipeRestMs = 40.0f;  // still at the start, so the game sees the touch begin
+constexpr float kSwipeSlideMs = 100.0f;
+
 // The "tip" component of each emulated render model, i.e. where the model's
 // pointing pose sits relative to its raw pose. Plugins hand us aim poses;
 // subtracting this transform yields the raw pose SteamVR expects, so the
@@ -258,9 +265,42 @@ void CtrlControllerDevice::Scalar(vr::VRInputComponentHandle_t h, float v, float
     }
 }
 
-void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, bool fingers_reported,
-                                         float click_threshold, bool force)
+/**
+ * Swipe on the emulated Vive pad for a held stick direction (tx, ty): touch at
+ * kSwipeStart, jump to kSwipeMid, slide on to kSwipeEnd, and stay there until
+ * the push ends. A still touch scrolls nothing on a real Vive pad. Fallout 4
+ * VR locks a swipe 0.15 from the touch start and emits an item each 2/speed of
+ * travel (speed = travel / time since the lock, clamped to 7..15; first item at
+ * 0.2 of a step), so the 0.155 jump is exactly one item and the slow slide
+ * after it stays under the next, while SteamVR, which scrolls by distance,
+ * still sees a slide. Holding at the end keeps both scrolling. A new stroke
+ * waits for swipe_ready_ so the game sees a lift first. Returns whether the
+ * pad is touched and writes the pad position to (x, y).
+ */
+bool CtrlControllerDevice::SwipeStroke(float tx, float ty, std::chrono::steady_clock::time_point now,
+                                       float& x, float& y)
 {
+    if (!swipe_held_) {
+        if (now < swipe_ready_) {
+            x = y = 0.0f;
+            return false;
+        }
+        swipe_start_ = now;
+        swipe_held_ = true;
+    }
+    const float t = std::chrono::duration<float, std::milli>(now - swipe_start_).count() - kSwipeRestMs;
+    float d = kSwipeStart;
+    if (t > 0.0f) d = kSwipeMid + (std::min)(t / kSwipeSlideMs, 1.0f) * (kSwipeEnd - kSwipeMid);
+    const float mag = std::sqrt(tx * tx + ty * ty);  // > 0.1: only called for a pushed stick
+    x = tx / mag * d;
+    y = ty / mag * d;
+    return true;
+}
+
+void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, bool fingers_reported,
+                                         const CtrlConfig& cfg, bool force)
+{
+    const float click_threshold = cfg.click_threshold;
     auto clamp01 = [](float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); };
     auto clamp11 = [](float v) { return v < -1.f ? -1.f : (v > 1.f ? 1.f : v); };
     const uint32_t btn = s.buttons, tch = s.touches | s.buttons;
@@ -291,7 +331,15 @@ void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, boo
         // stick click press the pad; B or MENU is the application menu.
         const bool use_stick = !pad_moved && thumb_moved;
         float vx = use_stick ? tx : px, vy = use_stick ? ty : py;
-        const bool raw_click = (btn & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK | VRTO3D_BTN_A)) != 0;
+        // Stick -> pad per hand: "position" follows the stick, "swipe" turns
+        // pushes into swipes, "press" presses the pad at the pushed edge
+        // (past half a push). In any mode a plugin can mark the pad
+        // touched-only to ask for a swipe instead (kbm's slide modifier).
+        const std::string& mode = cfg.vive_pad[hand_];
+        const bool button_click = (btn & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK | VRTO3D_BTN_A)) != 0;
+        const bool slide_request = (s.touches & VRTO3D_BTN_TRACKPAD) != 0;
+        const bool press_push = mode == "press" && use_stick && !slide_request && (tx * tx + ty * ty) > 0.25f;
+        const bool raw_click = button_click || press_push;
         // A real thumb touches the pad before it clicks and is still on it
         // after the click lets go, and games depend on both: Fallout 4 VR's
         // center press (Activate / Pip-Boy) only counts a click that starts on
@@ -304,8 +352,18 @@ void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, boo
             pad_click_from_ = last_.b[kPadTouch] ? now : now + kPadTouchMargin;
         pad_raw_click_prev_ = raw_click;
         const bool pad_click = raw_click && now >= pad_click_from_;
-        bool pad_touch = raw_click || pad_moved || thumb_moved ||
-                         (tch & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK)) != 0;
+        // Swipe mode applies to a stick-driven pad that isn't being clicked;
+        // a click always presses where the stick points.
+        const bool swipe = (mode == "swipe" || slide_request) && use_stick && !raw_click;
+        bool stick_touch = thumb_moved;
+        if (swipe) {
+            stick_touch = SwipeStroke(tx, ty, now, vx, vy);
+        } else {
+            if (swipe_held_) swipe_ready_ = now + kPadTouchMargin;  // the stroke lifts now
+            swipe_held_ = false;
+        }
+        bool pad_touch = raw_click || pad_moved || stick_touch ||
+                         (!swipe && (tch & (VRTO3D_BTN_TRACKPAD | VRTO3D_BTN_THUMBSTICK)) != 0);
         if (pad_click) {
             pad_touch_linger_until_ = now + kPadTouchMargin;
         } else if (!pad_touch && now < pad_touch_linger_until_) {
@@ -313,6 +371,9 @@ void CtrlControllerDevice::PublishInputs(const Vrto3dCtrlControllerState& s, boo
             vx = last_.f[kPadX];
             vy = last_.f[kPadY];
         }
+        // A stroke must start from a lifted pad: one that follows a press, its
+        // linger or a plain touch would read as a slide from that spot.
+        if (pad_touch && !swipe_held_) swipe_ready_ = now + kPadTouchMargin;
         Bool(h_.system_click, (btn & VRTO3D_BTN_SYSTEM) != 0, last_.b[kSysClick], force);
         Bool(h_.menu_click, (btn & (VRTO3D_BTN_MENU | VRTO3D_BTN_B)) != 0, last_.b[kMenuClick], force);
         Bool(h_.grip_click, grip_click, last_.b[kGripClick], force);
@@ -509,7 +570,7 @@ void CtrlControllerDevice::Update(const MergedHand& m, const CtrlConfig& cfg, bo
 
     Vrto3dCtrlControllerState idle{};
     const Vrto3dCtrlControllerState& in = enabled ? m.s : idle;
-    PublishInputs(in, enabled && m.fingers_reported, cfg.click_threshold, !inputs_published_);
+    PublishInputs(in, enabled && m.fingers_reported, cfg, !inputs_published_);
     inputs_published_ = true;
 }
 

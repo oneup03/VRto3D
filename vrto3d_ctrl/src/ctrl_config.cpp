@@ -80,6 +80,8 @@ json ToJson(const CtrlConfig& c)
     j["click_threshold"] = c.click_threshold;
     j["derive_velocity"] = c.derive_velocity;
     j["same_raw_pose"] = c.same_raw_pose;
+    j["left_vive_pad"] = c.vive_pad[0];
+    j["right_vive_pad"] = c.vive_pad[1];
     j["serial_prefix"] = c.serial_prefix;
     j["log_haptics"] = c.log_haptics;
     j["plugin_priority"] = c.plugin_priority;
@@ -98,6 +100,8 @@ CtrlConfig FromJson(const json& j)
     Read(j, "click_threshold", c.click_threshold);
     Read(j, "derive_velocity", c.derive_velocity);
     Read(j, "same_raw_pose", c.same_raw_pose);
+    Read(j, "left_vive_pad", c.vive_pad[0]);
+    Read(j, "right_vive_pad", c.vive_pad[1]);
     Read(j, "serial_prefix", c.serial_prefix);
     Read(j, "log_haptics", c.log_haptics);
     Read(j, "plugin_priority", c.plugin_priority);
@@ -108,6 +112,8 @@ CtrlConfig FromJson(const json& j)
     if (c.click_threshold > 0.95f) c.click_threshold = 0.95f;
     // Normalise so the OSD combo always matches one of its entries.
     c.emulated_type = EmulatedTypeToString(EmulatedTypeFromString(c.emulated_type));
+    for (auto& m : c.vive_pad)
+        if (m != "swipe" && m != "press") m = "position";
     return c;
 }
 

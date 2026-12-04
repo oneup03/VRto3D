@@ -427,6 +427,29 @@ void ControllersTab::Draw(OsdInput& input, const Hints& hints)
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(1, 0.7f, 0.2f, 1), "(save, then restart SteamVR)");
         }
+        if (Str(cfg, "emulated_type", "knuckles") == "vive_controller") {
+            static const char* kModes[] = {"position", "swipe", "press"};
+            static const char* kModeLabels[] = {"Position (walk)", "Swipe (scroll lists)",
+                                                "Press (turn)"};
+            const char* keys[2] = {"left_vive_pad", "right_vive_pad"};
+            const char* labels[2] = {"Left stick on Vive pad", "Right stick on Vive pad"};
+            const char* defaults[2] = {"position", "press"};
+            for (int h = 0; h < 2; ++h) {
+                const std::string cur_mode = Str(cfg, keys[h], defaults[h]);
+                int mode = cur_mode == "swipe" ? 1 : (cur_mode == "press" ? 2 : 0);
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+                if (ImGui::Combo(labels[h], &mode, kModeLabels, 3)) {
+                    cfg[keys[h]] = kModes[mode];
+                    dirty = true;
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Position: the pad follows the stick (walking).\n"
+                                      "Swipe: a held direction becomes swipes, which is how a\n"
+                                      "Vive pad scrolls lists in SteamVR and games.\n"
+                                      "Press: a push presses the pad at that edge (turning).\n"
+                                      "In any mode, holding the keyboard slide key swipes.");
+            }
+        }
     }
 
     // Warnings about VRto3D settings that fight the controller plugins.

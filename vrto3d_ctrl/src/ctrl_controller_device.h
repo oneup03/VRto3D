@@ -93,7 +93,8 @@ private:
     void PublishAimLocked(const Vec3& aim_pos, const Quat& aim_rot, double now);
     HeadFrame AnchorFrame(const HeadFrame& head) const;
     void PublishInputs(const Vrto3dCtrlControllerState& s, bool fingers_reported,
-                       float click_threshold, bool force);
+                       const CtrlConfig& cfg, bool force);
+    bool SwipeStroke(float tx, float ty, std::chrono::steady_clock::time_point now, float& x, float& y);
 
     void Bool(vr::VRInputComponentHandle_t h, bool v, bool& last, bool force);
     void Scalar(vr::VRInputComponentHandle_t h, float v, float& last, bool force);
@@ -138,6 +139,9 @@ private:
     bool   pad_raw_click_prev_ = false;
     std::chrono::steady_clock::time_point pad_click_from_{};
     std::chrono::steady_clock::time_point pad_touch_linger_until_{};
+    // Vive pad swipe: when the current stroke began and when the next may.
+    std::chrono::steady_clock::time_point swipe_start_{}, swipe_ready_{};
+    bool swipe_held_ = false;  // a stroke is running or held at its end
 
     struct Last {
         bool b[32] = {};
