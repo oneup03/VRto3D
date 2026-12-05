@@ -385,6 +385,10 @@ public:
         s.push_back(SKey("height_down", "Stand lower", "Key_PageDown"));
         s.push_back(SKey("aim_toggle", "Toggle right-hand aiming", ""));
         s.push_back(SKey("recenter", "Recenter view and hands", "Key_End"));
+        json pad_slide = SKey("pad_slide", "Hold: thumbstick keys slide on the pad", "Key_Alt");
+        pad_slide["help"] = "Vive wand: with this held, thumbstick direction keys swipe the "
+                            "trackpad (scroll lists) instead of pressing it or walking.";
+        s.push_back(pad_slide);
 
         json gestures{{"key", "gestures"}, {"type", "table"}, {"label", "Gestures (hold key)"},
                       {"help", "Hold the key to move a hand to a spot around your body. "
@@ -466,6 +470,7 @@ public:
         down_key_.Set(settings_.String("height_down"));
         aim_toggle_key_.Set(settings_.String("aim_toggle"));
         recenter_key_.Set(settings_.String("recenter"));
+        pad_slide_key_.Set(settings_.String("pad_slide"));
 
         gestures_.clear();
         const auto g = settings_.Json("gestures");
@@ -505,6 +510,7 @@ public:
         down_key_.Update(active);
         aim_toggle_key_.Update(active);
         recenter_key_.Update(active);
+        pad_slide_key_.Update(active);
         for (auto& g : gestures_) g.key.Update(active);
 
         if (recenter_key_.Pressed()) {
@@ -569,6 +575,8 @@ public:
                 o.thumbstick[0] /= m;
                 o.thumbstick[1] /= m;
             }
+            // Touched-only pad: asks a Vive pad to swipe instead.
+            if (pad_slide_key_.down && m > 0.f) o.touches |= VRTO3D_BTN_TRACKPAD;
         }
 
         // Poses.
@@ -622,7 +630,7 @@ private:
     bool motion_sticky_ = false;
 
     Key hand_keys_[2][kHandKeys];
-    Key motion_key_, crouch_key_, up_key_, down_key_, aim_toggle_key_, recenter_key_;
+    Key motion_key_, crouch_key_, up_key_, down_key_, aim_toggle_key_, recenter_key_, pad_slide_key_;
     std::vector<Gesture> gestures_;
 
     double yaw_ = 0, pitch_ = 0, height_cm_ = 0;

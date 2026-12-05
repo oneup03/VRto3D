@@ -52,6 +52,13 @@ struct CtrlConfig {
     std::array<HandOffset, 2> offset{};           // [0] left, [1] right
     float click_threshold = 0.5f;                 // analog -> click point
     bool derive_velocity = false;                 // finite-difference poses
+    bool same_raw_pose = false;                   // one pitch-only tip for every type
+    // How a stick drives an emulated Vive pad, per hand: "position" (the pad
+    // follows the stick, for walking), "swipe" (held directions become
+    // swipes, for scrolling) or "press" (pushes press the pad at that edge,
+    // for turning). In any mode a plugin's touched-only pad bit asks for a
+    // swipe instead.
+    std::array<std::string, 2> vive_pad{"position", "press"};
     std::string serial_prefix = "LHR-VRTO3D";     // + "L" / "R"
     bool log_haptics = false;
     std::vector<std::string> plugin_priority{"remote", "kbm", "xinput"};
