@@ -116,6 +116,7 @@ private:
     std::atomic<bool> input_suppressed_{false};
     std::atomic<double> last_head_look_s_{-1.0};
     uint32_t runframe_game_pid_ = 0;          // RunFrame-only bookkeeping
+    uint32_t scene_pid_ = 0;                  // Last scene reported by SteamVR
 };
 
 }  // namespace vrto3d::ctrl
