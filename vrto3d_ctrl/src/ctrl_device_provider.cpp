@@ -162,7 +162,10 @@ void CtrlDeviceProvider::RunFrame()
         case vr::VREvent_Input_BindingLoadSuccessful:
         case vr::VREvent_Input_ActionManifestReloaded: {
             const uint32_t pid = ev.data.process.pid;
+            // Record scene changes before filtering zero and same-PID events.
+            if (ev.eventType == vr::VREvent_SceneApplicationChanged) scene_pid_ = pid;
             if (pid == 0 || pid == runframe_game_pid_) break;
+            if (scene_pid_ != 0 && scene_pid_ == runframe_game_pid_) break;
             const std::string exe = platform::ProcessName(pid);
             if (!platform::IsGameProcessName(exe)) break;
             runframe_game_pid_ = pid;
@@ -172,6 +175,7 @@ void CtrlDeviceProvider::RunFrame()
         }
         case vr::VREvent_ProcessDisconnected:
         case vr::VREvent_SceneAppPipeDisconnected: {
+            if (ev.data.process.pid == scene_pid_) scene_pid_ = 0;
             if (runframe_game_pid_ != 0 && ev.data.process.pid == runframe_game_pid_) {
                 runframe_game_pid_ = 0;
                 std::lock_guard<std::mutex> lock(mutex_);

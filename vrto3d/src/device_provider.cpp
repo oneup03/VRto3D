@@ -173,6 +173,15 @@ void MyDeviceProvider::RunFrame()
     vr::VREvent_t vrEvent;
     while (vr::VRServerDriverHost()->PollNextEvent(&vrEvent, sizeof(vrEvent)))
     {
+        // Track the rendering process from driver events without a client query.
+        // Even during the disconnect cooldown, a departed scene loses its claim.
+        if (vrEvent.eventType == vr::VREvent_SceneApplicationChanged)
+            scene_pid_ = vrEvent.data.process.pid;
+        else if ((vrEvent.eventType == vr::VREvent_ProcessDisconnected ||
+                  vrEvent.eventType == vr::VREvent_SceneAppPipeDisconnected) &&
+                 vrEvent.data.process.pid == scene_pid_)
+            scene_pid_ = 0;
+
         // Connect-side events are NOT gated by wait_count_. When a mod (e.g.
         // RealVR) re-inits VR after an FoV/resolution change, the reconnect
         // event lands inside the post-disconnect cool-off window; dropping it
@@ -196,7 +205,10 @@ void MyDeviceProvider::RunFrame()
             const bool name_is_game = !lowerAppName.empty();
 #endif
             const bool skipped = Skip_Processes.find(lowerAppName) != Skip_Processes.end();
-            if (!skipped && name_is_game)
+            // Background clients must not replace a confirmed scene's profile.
+            const bool keep_scene = scene_pid_ != 0 && scene_pid_ == app_pid_ &&
+                                    vrEvent.data.process.pid != app_pid_;
+            if (!skipped && name_is_game && !keep_scene)
             {
                 app_name_ = appName;
                 app_pid_ = vrEvent.data.process.pid;
@@ -219,7 +231,8 @@ void MyDeviceProvider::RunFrame()
                 LOG() << "connect ignored: name='" << appName.c_str()
                       << "' pid=" << vrEvent.data.process.pid
                       << " evt=" << (int)vrEvent.eventType
-                      << " skip=" << skipped << " is_game=" << name_is_game;
+                      << " skip=" << skipped << " is_game=" << name_is_game
+                      << " scene_pid=" << scene_pid_;
             }
         }
         else if ((vrEvent.eventType == vr::VREvent_ProcessDisconnected ||
